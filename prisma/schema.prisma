@@ -40,21 +40,26 @@ enum Recurrence {
 }
 
 model User {
-  id           String            @id @default(cuid())
-  email        String            @unique
-  name         String
-  passwordHash String
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
-  sessions     Session[]
-  accounts     FacebookAccount[]
-  pages        FacebookPage[]
-  posts        Post[]
-  auditLogs    AuditLog[]
-  oauthStates  OAuthState[]
-  aiSettings   AiSettings?
-  commentRules CommentRule[]
-  commentLogs  CommentLog[]
+  id                 String              @id @default(cuid())
+  email              String              @unique
+  name               String
+  passwordHash       String
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  sessions           Session[]
+  accounts           FacebookAccount[]
+  pages              FacebookPage[]
+  posts              Post[]
+  auditLogs          AuditLog[]
+  oauthStates        OAuthState[]
+  aiSettings         AiSettings?
+  commentRules       CommentRule[]
+  commentLogs        CommentLog[]
+  instagramAccounts  InstagramAccount[]
+  threadsAccounts    ThreadsAccount[]
+  socialPosts        SocialPost[]
+  socialCommentRules SocialCommentRule[]
+  socialCommentLogs  SocialCommentLog[]
 }
 
 model Session {
@@ -71,6 +76,8 @@ model Session {
 model OAuthState {
   id        String   @id @default(cuid())
   userId    String
+  // "facebook" | "threads" — state terikat pada alur OAuth yang memulainya.
+  provider  String   @default("facebook")
   stateHash String   @unique
   expiresAt DateTime
   createdAt DateTime @default(now())
@@ -80,30 +87,31 @@ model OAuthState {
 }
 
 model FacebookAccount {
-  id              String         @id @default(cuid())
-  userId          String
-  fbUserId        String
-  name            String
-  email           String?
-  pictureUrl      String?
+  id                String             @id @default(cuid())
+  userId            String
+  fbUserId          String
+  name              String
+  email             String?
+  pictureUrl        String?
   // Access token SELALU terenkripsi AES-256-GCM (lihat lib/crypto.ts).
-  accessTokenEnc  String
-  tokenExpiresAt  DateTime?
-  scopes          String[]       @default([])
-  isActive        Boolean        @default(true)
-  lastSyncedAt    DateTime?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pages           FacebookPage[]
-  auditLogs       AuditLog[]
+  accessTokenEnc    String
+  tokenExpiresAt    DateTime?
+  scopes            String[]           @default([])
+  isActive          Boolean            @default(true)
+  lastSyncedAt      DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pages             FacebookPage[]
+  auditLogs         AuditLog[]
+  instagramAccounts InstagramAccount[]
 
   @@unique([userId, fbUserId])
   @@index([userId])
 }
 
 model FacebookPage {
-  id                String          @id @default(cuid())
+  id                String            @id @default(cuid())
   userId            String
   facebookAccountId String
   pageId            String
@@ -113,14 +121,15 @@ model FacebookPage {
   // Page Access Token SELALU terenkripsi AES-256-GCM.
   accessTokenEnc    String
   permissions       Json?
-  isEnabled         Boolean         @default(true)
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  facebookAccount   FacebookAccount @relation(fields: [facebookAccountId], references: [id], onDelete: Cascade)
+  isEnabled         Boolean           @default(true)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  facebookAccount   FacebookAccount   @relation(fields: [facebookAccountId], references: [id], onDelete: Cascade)
   targets           PostTarget[]
   commentRule       CommentRule?
   commentLogs       CommentLog[]
+  instagramAccount  InstagramAccount?
 
   @@unique([facebookAccountId, pageId])
   @@index([userId])
@@ -220,25 +229,25 @@ model AiSettings {
 
 /// Aturan auto-komentar AI per Facebook Page.
 model CommentRule {
-  id            String       @id @default(cuid())
-  userId        String
-  pageId        String       @unique
-  enabled       Boolean      @default(false)
+  id           String       @id @default(cuid())
+  userId       String
+  pageId       String       @unique
+  enabled      Boolean      @default(false)
   // Kata kunci pemicu; kosong = semua komentar.
-  keywords      String[]     @default([])
-  tone          String       @default("ramah")
-  language      String       @default("id")
-  maxPerHour    Int          @default(20)
-  maxPerDay     Int          @default(100)
-  bannedWords   String[]     @default([])
-  approvalMode  ApprovalMode @default(MANUAL)
-  delayMinSec   Int          @default(30)
-  delayMaxSec   Int          @default(180)
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  page          FacebookPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
-  logs          CommentLog[]
+  keywords     String[]     @default([])
+  tone         String       @default("ramah")
+  language     String       @default("id")
+  maxPerHour   Int          @default(20)
+  maxPerDay    Int          @default(100)
+  bannedWords  String[]     @default([])
+  approvalMode ApprovalMode @default(MANUAL)
+  delayMinSec  Int          @default(30)
+  delayMaxSec  Int          @default(180)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  page         FacebookPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  logs         CommentLog[]
 
   @@index([userId, enabled])
 }
@@ -271,4 +280,180 @@ model CommentLog {
 
   @@index([userId, status])
   @@index([pageId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Instagram & Threads
+// ---------------------------------------------------------------------------
+
+enum SocialPlatform {
+  INSTAGRAM
+  THREADS
+}
+
+enum SocialMediaType {
+  TEXT
+  IMAGE
+  VIDEO
+  CAROUSEL
+}
+
+/// Akun Instagram Professional (Business/Creator) yang terhubung ke satu
+/// Facebook Page. Tidak ada token IG tersendiri: semua panggilan Graph API
+/// memakai Page Access Token terenkripsi milik Page terkait.
+model InstagramAccount {
+  id                String             @id @default(cuid())
+  userId            String
+  facebookAccountId String
+  facebookPageId    String             @unique
+  igUserId          String
+  username          String
+  name              String?
+  profilePictureUrl String?
+  isActive          Boolean            @default(true)
+  lastSyncedAt      DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  facebookAccount   FacebookAccount    @relation(fields: [facebookAccountId], references: [id], onDelete: Cascade)
+  facebookPage      FacebookPage       @relation(fields: [facebookPageId], references: [id], onDelete: Cascade)
+  targets           SocialPostTarget[]
+  commentRule       SocialCommentRule?
+  commentLogs       SocialCommentLog[]
+
+  @@unique([userId, igUserId])
+  @@index([userId])
+  @@index([facebookAccountId])
+}
+
+/// Akun Threads terhubung via OAuth Threads resmi (terpisah dari Facebook).
+/// Access token SELALU terenkripsi AES-256-GCM.
+model ThreadsAccount {
+  id                String             @id @default(cuid())
+  userId            String
+  threadsUserId     String
+  username          String
+  name              String?
+  profilePictureUrl String?
+  accessTokenEnc    String
+  tokenExpiresAt    DateTime?
+  scopes            String[]           @default([])
+  isActive          Boolean            @default(true)
+  lastSyncedAt      DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targets           SocialPostTarget[]
+  commentRule       SocialCommentRule?
+  commentLogs       SocialCommentLog[]
+
+  @@unique([userId, threadsUserId])
+  @@index([userId])
+}
+
+/// Posting Instagram/Threads. Media wajib URL publik (Graph/Threads API
+/// mengambil media dari URL; file lokal tidak bisa diakses Meta).
+model SocialPost {
+  id                      String             @id @default(cuid())
+  userId                  String
+  platform                SocialPlatform
+  mediaType               SocialMediaType    @default(TEXT)
+  caption                 String             @default("")
+  mediaUrls               String[]           @default([])
+  status                  PostStatus         @default(DRAFT)
+  scheduledAt             DateTime?
+  recurrence              Recurrence         @default(NONE)
+  recurrenceIntervalHours Int?
+  recurrenceEndsAt        DateTime?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+  user                    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targets                 SocialPostTarget[]
+
+  @@index([userId, platform, status])
+  @@index([status, scheduledAt])
+}
+
+model SocialPostTarget {
+  id                 String            @id @default(cuid())
+  socialPostId       String
+  instagramAccountId String?
+  threadsAccountId   String?
+  status             TargetStatus      @default(PENDING)
+  attempts           Int               @default(0)
+  lastError          String?
+  containerId        String?
+  remotePostId       String?
+  publishedAt        DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  socialPost         SocialPost        @relation(fields: [socialPostId], references: [id], onDelete: Cascade)
+  instagramAccount   InstagramAccount? @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+  threadsAccount     ThreadsAccount?   @relation(fields: [threadsAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([socialPostId, instagramAccountId])
+  @@unique([socialPostId, threadsAccountId])
+  @@index([instagramAccountId])
+  @@index([threadsAccountId])
+}
+
+/// Aturan auto-komentar AI Instagram / auto-balasan AI Threads (satu per akun).
+model SocialCommentRule {
+  id                 String             @id @default(cuid())
+  userId             String
+  platform           SocialPlatform
+  instagramAccountId String?            @unique
+  threadsAccountId   String?            @unique
+  enabled            Boolean            @default(false)
+  keywords           String[]           @default([])
+  tone               String             @default("ramah")
+  language           String             @default("id")
+  maxPerHour         Int                @default(20)
+  maxPerDay          Int                @default(100)
+  bannedWords        String[]           @default([])
+  approvalMode       ApprovalMode       @default(MANUAL)
+  delayMinSec        Int                @default(30)
+  delayMaxSec        Int                @default(180)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  instagramAccount   InstagramAccount?  @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+  threadsAccount     ThreadsAccount?    @relation(fields: [threadsAccountId], references: [id], onDelete: Cascade)
+  logs               SocialCommentLog[]
+
+  @@index([userId, platform, enabled])
+}
+
+/// Riwayat komentar IG / balasan Threads + balasan AI.
+/// remoteCommentId unik = idempotensi, tidak pernah dibalas dua kali.
+model SocialCommentLog {
+  id                 String             @id @default(cuid())
+  userId             String
+  platform           SocialPlatform
+  ruleId             String?
+  instagramAccountId String?
+  threadsAccountId   String?
+  remoteCommentId    String             @unique
+  remotePostId       String?
+  authorId           String?
+  authorName         String?
+  message            String
+  replyText          String?
+  replyId            String?
+  status             CommentLogStatus   @default(PENDING_APPROVAL)
+  skipReason         String?
+  attempts           Int                @default(0)
+  lastError          String?
+  scheduledFor       DateTime?
+  repliedAt          DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rule               SocialCommentRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  instagramAccount   InstagramAccount?  @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+  threadsAccount     ThreadsAccount?    @relation(fields: [threadsAccountId], references: [id], onDelete: Cascade)
+
+  @@index([userId, platform, status])
+  @@index([instagramAccountId, createdAt])
+  @@index([threadsAccountId, createdAt])
 }

@@ -1,9 +1,10 @@
 # FB Multi Account Automation Manager
 
 Aplikasi web open-source (MIT) untuk mengelola **banyak akun Facebook** dan
-**banyak Facebook Page** secara terpisah, dengan penjadwalan posting,
-antrean konten, caption AI, dan auto-komentar AI — semuanya lewat
-**Meta OAuth & Graph API resmi**.
+**banyak Facebook Page** secara terpisah, plus **Instagram Professional** dan
+**Threads**, dengan penjadwalan posting, antrean konten, caption AI, dan
+auto-komentar/auto-balasan AI — semuanya lewat **Meta OAuth & Graph/Threads
+API resmi**.
 
 > ⚠️ Aplikasi ini **tidak** memakai cookie mentah, pencurian sesi, atau bypass
 > keamanan Facebook. Setiap akun terhubung lewat Facebook Login resmi dan
@@ -70,6 +71,64 @@ jujur bukan AI**.
 > Anda. Tanpa persetujuan itu, Graph API akan menolak publikasi/balasan
 > untuk akun publik.
 
+### Instagram (menu "Instagram")
+- Akun **Instagram Professional (Business/Creator)** yang terhubung ke
+  Facebook Page ditemukan otomatis dari Page (`instagram_business_account`)
+  memakai Page Access Token terenkripsi — tidak ada token IG tersendiri.
+  Klik **Sinkronkan Instagram dari Page**; aktif/nonaktif & hapus dari aplikasi
+  per akun. Syarat: akun IG harus Professional dan terhubung ke Page yang
+  dikelola akun Facebook yang terhubung.
+- Posting **gambar, video/Reels, dan carousel (2–10 media)** dengan caption +
+  hashtag AI (provider pilihan pengguna), jadwal + pengulangan, antrean,
+  retry backoff, status per akun. Alur resmi container
+  `POST /{ig-user-id}/media` → cek status container (video/carousel) →
+  `POST /{ig-user-id}/media_publish`. Instagram tidak mendukung posting teks
+  saja.
+- **Media wajib URL publik** yang bisa dibuka server Meta tanpa login; file
+  lokal/upload tidak bisa dipakai untuk Instagram (dan Threads).
+- **Auto-komentar AI** per akun IG dengan aturan yang sama seperti Facebook
+  (kata kunci, nada, bahasa, batas/jam & /hari, kata terlarang, mode
+  manual/otomatis, jeda acak). Worker polling komentar media terbaru, AI
+  menyusun balasan, dikirim via `POST /{ig-comment-id}/replies`; riwayat +
+  persetujuan manual di UI; anti-spam/idempotensi via ID komentar unik,
+  komentar akun sendiri tidak dibalas.
+
+> 🔐 **Izin Instagram:** `instagram_basic`, `instagram_content_publish`,
+> `instagram_manage_comments` (selain `pages_show_list` &
+> `pages_read_engagement`). Scope ini kini diminta pada alur Connect Facebook,
+> jadi **akun Facebook yang sudah terhubung perlu reconnect** agar menyetujui
+> izin Instagram yang baru. Semua izin ini wajib lolos **App Review Meta**
+> sebelum dipakai akun di luar peran pengembang/penguji.
+
+### Threads (menu "Threads")
+- **Connect Threads terpisah** via OAuth Threads resmi
+  (`threads.net/oauth/authorize`, scope `threads_basic`,
+  `threads_content_publish`, `threads_manage_replies`, `threads_read_replies`).
+  Code ditukar menjadi short-lived lalu long-lived token (~60 hari) di
+  `graph.threads.net`, disimpan **terenkripsi AES-256-GCM**; username, foto,
+  status, dan masa berlaku token tampil di UI; aktif/nonaktif & hapus koneksi.
+- Posting **teks, gambar, dan video** (media URL publik) dengan caption AI,
+  jadwal + pengulangan, antrean, retry backoff, status per akun. Alur resmi
+  `POST /{threads-user-id}/threads` (container) →
+  `POST /{threads-user-id}/threads_publish`.
+- **Auto-balasan AI** per akun Threads dengan aturan yang sama: worker polling
+  replies pada posting sendiri, AI menyusun balasan, dikirim sebagai reply
+  Threads (container `reply_to_id` + publish); riwayat + persetujuan manual;
+  anti-spam/idempotensi, balasan akun sendiri tidak dibalas lagi.
+
+> 🔐 **Setup Threads:** buat/aktifkan **Threads API** pada aplikasi di
+> [Meta for Developers](https://developers.facebook.com/apps), catat
+> **Threads App ID/Secret** ke `.env` (`THREADS_APP_ID`, `THREADS_APP_SECRET`),
+> dan daftarkan redirect URI `https://DOMAIN-ANDA/api/threads/callback`
+> (development lokal: `http://localhost:3000/api/threads/callback` bila
+> diizinkan konfigurasi aplikasi Anda). Scope Threads juga membutuhkan
+> **App Review** untuk akun publik. Bagian yang perlu diverifikasi ulang saat
+> App Review/uji akun nyata: nama field profil Threads
+> (`threads_profile_picture_url`), perilaku jeda pemrosesan container video
+> Threads, dan batas rate limit posting/balasan yang berlaku untuk aplikasi
+> Anda — implementasi mengikuti dokumentasi resmi Threads API, tetapi Meta
+> dapat mengubah detail ini.
+
 ## Teknologi
 
 Next.js (App Router) + TypeScript · Node.js · PostgreSQL · Prisma ·
@@ -79,14 +138,18 @@ Redis + BullMQ · Tailwind CSS · Meta OAuth · Meta Graph API
 
 ```
 app/            Halaman (dashboard, akun, Page, posting, kalender, antrean,
-                auto-komentar, pengaturan AI, aktivitas) + API routes
-components/     Komponen UI klien (composer posting, form aturan, dll)
+                auto-komentar, Instagram, Threads, pengaturan AI, aktivitas)
+                + API routes
+components/     Komponen UI klien (composer posting FB/IG/Threads, form aturan, dll)
 lib/            db (Prisma), crypto (AES-256-GCM), auth (session),
-                meta (Graph API client), ai (provider AI), queue (BullMQ),
-                publish (publikasi posting), comments (auto-komentar),
+                meta (Graph API client), threads (Threads API client),
+                instagram (sinkron + container IG), ai (provider AI),
+                queue (BullMQ), publish (posting FB), social-publish (IG/Threads),
+                comments (auto-komentar FB), social-comments (IG/Threads),
                 sync-pages, security (CSRF + rate limit), audit
-worker/         Worker BullMQ: antrean posting, antrean balasan komentar,
-                scheduler jadwal jatuh tempo, polling komentar tiap menit
+worker/         Worker BullMQ: antrean posting FB/IG/Threads, antrean balasan
+                komentar, scheduler jadwal jatuh tempo, polling komentar
+                Facebook/Instagram/Threads tiap menit
 prisma/         Skema + migrations SQL
 docs/VPS.md     Dokumentasi instalasi VPS
 ```
@@ -100,7 +163,12 @@ docs/VPS.md     Dokumentasi instalasi VPS
    (development lokal: `http://localhost:3000/api/facebook/callback`).
 3. Catat **App ID** dan **App Secret** ke `.env` (`META_APP_ID`, `META_APP_SECRET`).
 4. Izin yang diminta aplikasi: `public_profile`, `email`, `pages_show_list`,
-   `pages_manage_posts`, `pages_read_engagement`, `pages_manage_engagement`.
+   `pages_manage_posts`, `pages_read_engagement`, `pages_manage_engagement`,
+   `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`.
+   Tambahkan produk **Instagram** pada Meta App dan pastikan akun Instagram
+   Professional terhubung ke Facebook Page. Untuk Threads, aktifkan
+   **Threads API**, isi `THREADS_APP_ID`/`THREADS_APP_SECRET`, dan daftarkan
+   redirect URI `https://DOMAIN-ANDA/api/threads/callback`.
 5. Untuk pemakaian publik, ajukan **App Review** untuk izin Page di atas
    beserta verifikasi bisnis bila diminta Meta. Selama pengembangan, akun
    dengan peran Admin/Developer/Tester pada Meta App dapat memakai semua fitur.
@@ -139,12 +207,13 @@ otomatis saat container app start. Panduan lengkap HTTPS & operasional:
 
 Lihat [.env.example](.env.example). Yang wajib: `DATABASE_URL`, `REDIS_URL`,
 `APP_URL`, `TOKEN_ENCRYPTION_KEY`, `META_APP_ID`, `META_APP_SECRET`.
-Opsional: `META_GRAPH_VERSION`, `OPENAI_API_KEY`/`OPENAI_MODEL` (default AI
-server), `UPLOAD_DIR`.
+Untuk menu Threads: `THREADS_APP_ID`, `THREADS_APP_SECRET` (opsional
+`THREADS_GRAPH_VERSION`). Opsional lain: `META_GRAPH_VERSION`,
+`OPENAI_API_KEY`/`OPENAI_MODEL` (default AI server), `UPLOAD_DIR`.
 
 ## Keamanan
 
-- Token Facebook & API key AI terenkripsi AES-256-GCM saat disimpan;
+- Token Facebook, token Threads, & API key AI terenkripsi AES-256-GCM saat disimpan;
   kata sandi Facebook tidak pernah diminta/disimpan; tidak ada cookie login.
 - Isolasi data: semua query ter-scope `userId` (+ akun Facebook terkait).
 - CSRF double-submit + pemeriksaan Origin untuk mutasi API, rate limit,

@@ -10,7 +10,7 @@ export default async function DashboardPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [accounts, activeAccounts, pages, posts, successTargets, failedTargets, nextScheduled, recentActivity, pendingComments, sentComments] =
+  const [accounts, activeAccounts, pages, posts, successTargets, failedTargets, nextScheduled, recentActivity, pendingComments, sentComments, igAccounts, thAccounts, igSuccess, igFailed, thSuccess, thFailed, socialPending] =
     await Promise.all([
       prisma.facebookAccount.count({ where: { userId: user.id } }),
       prisma.facebookAccount.count({ where: { userId: user.id, isActive: true } }),
@@ -31,6 +31,21 @@ export default async function DashboardPage() {
       }),
       prisma.commentLog.count({ where: { userId: user.id, status: "PENDING_APPROVAL" } }),
       prisma.commentLog.count({ where: { userId: user.id, status: "SENT" } }),
+      prisma.instagramAccount.count({ where: { userId: user.id, isActive: true } }),
+      prisma.threadsAccount.count({ where: { userId: user.id, isActive: true } }),
+      prisma.socialPostTarget.count({
+        where: { status: "SUCCESS", socialPost: { userId: user.id, platform: "INSTAGRAM" } },
+      }),
+      prisma.socialPostTarget.count({
+        where: { status: "FAILED", socialPost: { userId: user.id, platform: "INSTAGRAM" } },
+      }),
+      prisma.socialPostTarget.count({
+        where: { status: "SUCCESS", socialPost: { userId: user.id, platform: "THREADS" } },
+      }),
+      prisma.socialPostTarget.count({
+        where: { status: "FAILED", socialPost: { userId: user.id, platform: "THREADS" } },
+      }),
+      prisma.socialCommentLog.count({ where: { userId: user.id, status: "PENDING_APPROVAL" } }),
     ]);
 
   const stats = [
@@ -40,6 +55,21 @@ export default async function DashboardPage() {
     { label: "Publikasi berhasil", value: successTargets, hint: "per target Page" },
     { label: "Publikasi gagal", value: failedTargets, hint: "per target Page" },
     { label: "Balasan komentar AI", value: sentComments, hint: `${pendingComments} menunggu persetujuan` },
+    {
+      label: "Instagram",
+      value: igAccounts,
+      hint: `akun aktif · ${igSuccess} posting berhasil · ${igFailed} gagal`,
+    },
+    {
+      label: "Threads",
+      value: thAccounts,
+      hint: `akun aktif · ${thSuccess} posting berhasil · ${thFailed} gagal`,
+    },
+    {
+      label: "Balasan AI IG/Threads",
+      value: socialPending,
+      hint: "menunggu persetujuan",
+    },
   ];
 
   return (

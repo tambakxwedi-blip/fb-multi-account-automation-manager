@@ -29,6 +29,9 @@ APP_URL="https://fb.example.com"
 TOKEN_ENCRYPTION_KEY="<hasil: openssl rand -base64 32>"
 META_APP_ID="..."
 META_APP_SECRET="..."
+# Untuk menu Threads (opsional, dari Threads API di Meta App Anda):
+THREADS_APP_ID="..."
+THREADS_APP_SECRET="..."
 # Opsional, default AI server:
 OPENAI_API_KEY=""
 ```
@@ -45,7 +48,7 @@ docker compose logs -f app worker
 ```
 
 Service yang berjalan: `app` (Next.js, port 3000), `worker` (BullMQ:
-posting terjadwal + auto-komentar), `postgres`, `redis`. Migrasi Prisma
+posting terjadwal Facebook/Instagram/Threads + auto-komentar/auto-balasan AI), `postgres`, `redis`. Migrasi Prisma
 dijalankan otomatis oleh container `app` saat start (`prisma migrate deploy`).
 
 ## 4. HTTPS dengan Caddy (paling sederhana)
@@ -77,9 +80,17 @@ Di [Meta for Developers](https://developers.facebook.com/apps):
 2. **Valid OAuth Redirect URIs**: `https://fb.example.com/api/facebook/callback`
 3. **App Domains**: `fb.example.com`
 4. Minta izin `pages_show_list`, `pages_manage_posts`,
-   `pages_read_engagement`, dan `pages_manage_engagement` (untuk
-   auto-komentar) melalui **App Review** sebelum dipakai akun di luar
-   peran pengembang/penguji aplikasi.
+   `pages_read_engagement`, `pages_manage_engagement` (auto-komentar
+   Facebook), serta `instagram_basic`, `instagram_content_publish`, dan
+   `instagram_manage_comments` (Instagram Professional terhubung ke Page)
+   melalui **App Review** sebelum dipakai akun di luar peran
+   pengembang/penguji aplikasi. Akun Facebook lama perlu reconnect untuk
+   menyetujui izin Instagram yang baru.
+5. Untuk Threads: aktifkan **Threads API** pada Meta App, isi
+   `THREADS_APP_ID`/`THREADS_APP_SECRET` di `.env`, daftarkan redirect URI
+   `https://fb.example.com/api/threads/callback`, dan ajukan scope
+   `threads_basic`, `threads_content_publish`, `threads_manage_replies`,
+   `threads_read_replies` melalui App Review.
 
 ## 6. Operasional
 

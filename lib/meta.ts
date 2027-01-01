@@ -12,6 +12,12 @@ export const FB_SCOPES = [
   "pages_read_engagement",
   // Membalas komentar sebagai Page (auto-komentar AI). Membutuhkan App Review Meta.
   "pages_manage_engagement",
+  // Instagram Professional yang terhubung ke Page. Menambah scope ini membuat
+  // Facebook meminta persetujuan ulang saat akun dihubungkan kembali (reconnect).
+  // Semua izin Instagram membutuhkan App Review Meta untuk akun publik.
+  "instagram_basic",
+  "instagram_content_publish",
+  "instagram_manage_comments",
 ] as const;
 
 export function graphVersion() {

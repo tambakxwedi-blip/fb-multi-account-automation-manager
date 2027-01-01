@@ -18,6 +18,8 @@ const NAV = [
   { href: "/calendar", label: "Kalender" },
   { href: "/queue", label: "Antrean" },
   { href: "/comments", label: "Auto Komentar AI" },
+  { href: "/instagram", label: "Instagram" },
+  { href: "/threads", label: "Threads" },
   { href: "/ai-settings", label: "Pengaturan AI" },
   { href: "/activity", label: "Riwayat Aktivitas" },
 ];

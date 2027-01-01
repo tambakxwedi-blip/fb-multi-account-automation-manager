@@ -5,6 +5,8 @@ const globalForQueue = globalThis as unknown as {
   redis?: IORedis;
   postQueue?: Queue;
   commentQueue?: Queue;
+  socialPostQueue?: Queue;
+  socialCommentQueue?: Queue;
 };
 
 export function redisConnection() {
@@ -61,6 +63,59 @@ export async function enqueuePost(postId: string, runAt?: Date | null) {
       delay,
       attempts: 3,
       backoff: { type: "exponential", delay: 30_000 },
+      removeOnComplete: 100,
+      removeOnFail: 100,
+    },
+  );
+}
+
+export const SOCIAL_POST_QUEUE_NAME = "social-post-publish";
+
+export function socialPostQueue() {
+  if (!globalForQueue.socialPostQueue) {
+    globalForQueue.socialPostQueue = new Queue(SOCIAL_POST_QUEUE_NAME, { connection: redisConnection() });
+  }
+  return globalForQueue.socialPostQueue;
+}
+
+/** Enqueue publikasi posting Instagram/Threads. Retry 3x exponential backoff. */
+export async function enqueueSocialPost(socialPostId: string, runAt?: Date | null) {
+  const delay = runAt ? Math.max(0, runAt.getTime() - Date.now()) : 0;
+  await socialPostQueue().add(
+    "publish",
+    { socialPostId },
+    {
+      jobId: `social-post-${socialPostId}-${runAt ? runAt.getTime() : Date.now()}`,
+      delay,
+      attempts: 3,
+      backoff: { type: "exponential", delay: 30_000 },
+      removeOnComplete: 100,
+      removeOnFail: 100,
+    },
+  );
+}
+
+export const SOCIAL_COMMENT_QUEUE_NAME = "social-comment-reply";
+
+export function socialCommentQueue() {
+  if (!globalForQueue.socialCommentQueue) {
+    globalForQueue.socialCommentQueue = new Queue(SOCIAL_COMMENT_QUEUE_NAME, {
+      connection: redisConnection(),
+    });
+  }
+  return globalForQueue.socialCommentQueue;
+}
+
+/** Enqueue balasan komentar IG / balasan Threads dengan jeda anti-spam + retry. */
+export async function enqueueSocialCommentReply(socialCommentLogId: string, delayMs: number) {
+  await socialCommentQueue().add(
+    "reply",
+    { socialCommentLogId },
+    {
+      jobId: `social-comment-${socialCommentLogId}`,
+      delay: Math.max(0, delayMs),
+      attempts: 3,
+      backoff: { type: "exponential", delay: 60_000 },
       removeOnComplete: 100,
       removeOnFail: 100,
     },

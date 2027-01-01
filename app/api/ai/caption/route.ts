@@ -8,6 +8,7 @@ const schema = z.object({
   topic: z.string().trim().min(1).max(500),
   tone: z.enum(["santai", "profesional", "promosi", "inspiratif"]).default("santai"),
   language: z.string().trim().min(2).max(10).default("id"),
+  platform: z.enum(["FACEBOOK", "INSTAGRAM", "THREADS"]).default("FACEBOOK"),
 });
 
 function templateCaption(topic: string, tone: string) {
@@ -25,8 +26,8 @@ function templateCaption(topic: string, tone: string) {
     promosi: `Jangan sampai ketinggalan! 🔥 ${clean} — penawaran terbatas, buruan cek sekarang!`,
     inspiratif: `Setiap langkah kecil berarti. ✨ ${clean} adalah awal dari perubahan besar.`,
   };
-  const caption = `${openers[tone] ?? openers.santai}\n\nBagaimana pendapat kalian? Tulis di kolom komentar ya! 👇\n\n${hashtags} #facebook #konten`.trim();
-  return { caption, hashtags: `${hashtags} #facebook #konten`.trim() };
+  const caption = `${openers[tone] ?? openers.santai}\n\nBagaimana pendapat kalian? Tulis di kolom komentar ya! 👇\n\n${hashtags} #konten`.trim();
+  return { caption, hashtags: `${hashtags} #konten`.trim() };
 }
 
 /**
@@ -44,12 +45,14 @@ export async function POST(req: Request) {
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Topik wajib diisi" }, { status: 400 });
-  const { topic, tone, language } = parsed.data;
+  const { topic, tone, language, platform } = parsed.data;
+  const platformLabel =
+    platform === "INSTAGRAM" ? "Instagram" : platform === "THREADS" ? "Threads" : "Facebook";
 
   try {
     const ai = await aiChat(
       user.id,
-      "Kamu copywriter media sosial. Buat caption Facebook yang menarik dalam bahasa yang diminta, " +
+      `Kamu copywriter media sosial. Buat caption ${platformLabel} yang menarik dalam bahasa yang diminta, ` +
         "sertakan ajakan berkomentar, lalu baris terakhir berisi 5-8 hashtag relevan. " +
         'Balas HANYA JSON valid: {"caption": string, "hashtags": string}.',
       `Topik: ${topic}\nGaya: ${tone}\nBahasa: ${language}`,

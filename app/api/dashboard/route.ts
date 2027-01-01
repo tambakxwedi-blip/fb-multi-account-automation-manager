@@ -6,7 +6,7 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Belum login" }, { status: 401 });
 
-  const [accounts, pages, posts, successTargets, failedTargets, nextScheduled, recentActivity] =
+  const [accounts, pages, posts, successTargets, failedTargets, nextScheduled, recentActivity, instagramAccounts, threadsAccounts, socialSuccess, socialFailed, socialPendingReplies] =
     await Promise.all([
       prisma.facebookAccount.count({ where: { userId: user.id } }),
       prisma.facebookPage.count({ where: { userId: user.id } }),
@@ -24,10 +24,30 @@ export async function GET() {
         take: 20,
         include: { facebookAccount: { select: { name: true } } },
       }),
+      prisma.instagramAccount.count({ where: { userId: user.id, isActive: true } }),
+      prisma.threadsAccount.count({ where: { userId: user.id, isActive: true } }),
+      prisma.socialPostTarget.count({
+        where: { status: "SUCCESS", socialPost: { userId: user.id } },
+      }),
+      prisma.socialPostTarget.count({
+        where: { status: "FAILED", socialPost: { userId: user.id } },
+      }),
+      prisma.socialCommentLog.count({ where: { userId: user.id, status: "PENDING_APPROVAL" } }),
     ]);
 
   return NextResponse.json({
-    stats: { accounts, pages, posts, successTargets, failedTargets },
+    stats: {
+      accounts,
+      pages,
+      posts,
+      successTargets,
+      failedTargets,
+      instagramAccounts,
+      threadsAccounts,
+      socialSuccess,
+      socialFailed,
+      socialPendingReplies,
+    },
     nextScheduled,
     recentActivity,
   });
