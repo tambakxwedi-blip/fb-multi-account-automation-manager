@@ -1,0 +1,274 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MediaType {
+  NONE
+  IMAGE
+  VIDEO
+}
+
+enum PostStatus {
+  DRAFT
+  SCHEDULED
+  QUEUED
+  PUBLISHING
+  PUBLISHED
+  PARTIAL
+  FAILED
+  CANCELLED
+}
+
+enum TargetStatus {
+  PENDING
+  QUEUED
+  PUBLISHING
+  SUCCESS
+  FAILED
+}
+
+enum Recurrence {
+  NONE
+  DAILY
+  WEEKLY
+  INTERVAL_HOURS
+}
+
+model User {
+  id           String            @id @default(cuid())
+  email        String            @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  sessions     Session[]
+  accounts     FacebookAccount[]
+  pages        FacebookPage[]
+  posts        Post[]
+  auditLogs    AuditLog[]
+  oauthStates  OAuthState[]
+  aiSettings   AiSettings?
+  commentRules CommentRule[]
+  commentLogs  CommentLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model OAuthState {
+  id        String   @id @default(cuid())
+  userId    String
+  stateHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model FacebookAccount {
+  id              String         @id @default(cuid())
+  userId          String
+  fbUserId        String
+  name            String
+  email           String?
+  pictureUrl      String?
+  // Access token SELALU terenkripsi AES-256-GCM (lihat lib/crypto.ts).
+  accessTokenEnc  String
+  tokenExpiresAt  DateTime?
+  scopes          String[]       @default([])
+  isActive        Boolean        @default(true)
+  lastSyncedAt    DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pages           FacebookPage[]
+  auditLogs       AuditLog[]
+
+  @@unique([userId, fbUserId])
+  @@index([userId])
+}
+
+model FacebookPage {
+  id                String          @id @default(cuid())
+  userId            String
+  facebookAccountId String
+  pageId            String
+  name              String
+  category          String?
+  pictureUrl        String?
+  // Page Access Token SELALU terenkripsi AES-256-GCM.
+  accessTokenEnc    String
+  permissions       Json?
+  isEnabled         Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  facebookAccount   FacebookAccount @relation(fields: [facebookAccountId], references: [id], onDelete: Cascade)
+  targets           PostTarget[]
+  commentRule       CommentRule?
+  commentLogs       CommentLog[]
+
+  @@unique([facebookAccountId, pageId])
+  @@index([userId])
+  @@index([facebookAccountId])
+}
+
+model Post {
+  id                      String       @id @default(cuid())
+  userId                  String
+  message                 String       @default("")
+  mediaType               MediaType    @default(NONE)
+  mediaUrl                String?
+  mediaPath               String?
+  status                  PostStatus   @default(DRAFT)
+  scheduledAt             DateTime?
+  recurrence              Recurrence   @default(NONE)
+  recurrenceIntervalHours Int?
+  recurrenceEndsAt        DateTime?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+  user                    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targets                 PostTarget[]
+
+  @@index([userId, status])
+  @@index([status, scheduledAt])
+}
+
+model PostTarget {
+  id          String       @id @default(cuid())
+  postId      String
+  pageId      String
+  status      TargetStatus @default(PENDING)
+  attempts    Int          @default(0)
+  lastError   String?
+  fbPostId    String?
+  publishedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  post        Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  page        FacebookPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, pageId])
+  @@index([pageId])
+}
+
+model AuditLog {
+  id                String           @id @default(cuid())
+  userId            String
+  facebookAccountId String?
+  action            String
+  entity            String?
+  entityId          String?
+  metadata          Json?
+  createdAt         DateTime         @default(now())
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  facebookAccount   FacebookAccount? @relation(fields: [facebookAccountId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([facebookAccountId, createdAt])
+}
+
+enum AiProvider {
+  OPENAI
+  ANTHROPIC
+  GEMINI
+  CUSTOM
+}
+
+enum ApprovalMode {
+  AUTO
+  MANUAL
+}
+
+enum CommentLogStatus {
+  PENDING_APPROVAL
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+  REJECTED
+}
+
+/// Pengaturan provider AI per pengguna aplikasi.
+/// API key SELALU terenkripsi AES-256-GCM, tidak pernah di-log/ditampilkan utuh.
+model AiSettings {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  provider  AiProvider @default(OPENAI)
+  model     String     @default("gpt-4o-mini")
+  // Hanya untuk provider CUSTOM (endpoint OpenAI-compatible).
+  baseUrl   String?
+  apiKeyEnc String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Aturan auto-komentar AI per Facebook Page.
+model CommentRule {
+  id            String       @id @default(cuid())
+  userId        String
+  pageId        String       @unique
+  enabled       Boolean      @default(false)
+  // Kata kunci pemicu; kosong = semua komentar.
+  keywords      String[]     @default([])
+  tone          String       @default("ramah")
+  language      String       @default("id")
+  maxPerHour    Int          @default(20)
+  maxPerDay     Int          @default(100)
+  bannedWords   String[]     @default([])
+  approvalMode  ApprovalMode @default(MANUAL)
+  delayMinSec   Int          @default(30)
+  delayMaxSec   Int          @default(180)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  page          FacebookPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  logs          CommentLog[]
+
+  @@index([userId, enabled])
+}
+
+/// Riwayat komentar masuk + balasan AI. fbCommentId unik = idempotensi,
+/// komentar yang sama tidak pernah dibalas dua kali.
+model CommentLog {
+  id           String           @id @default(cuid())
+  userId       String
+  pageId       String
+  ruleId       String?
+  fbCommentId  String           @unique
+  fbPostId     String?
+  authorId     String?
+  authorName   String?
+  message      String
+  replyText    String?
+  replyId      String?
+  status       CommentLogStatus @default(PENDING_APPROVAL)
+  skipReason   String?
+  attempts     Int              @default(0)
+  lastError    String?
+  scheduledFor DateTime?
+  repliedAt    DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  page         FacebookPage     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  rule         CommentRule?     @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([pageId, createdAt])
+}
