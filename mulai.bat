@@ -51,6 +51,9 @@ if not exist ".env" (
     pause >nul
 )
 
+REM --- Pastikan TOKEN_ENCRYPTION_KEY valid (32 byte base64), buat otomatis jika belum ---
+powershell -NoProfile -Command "$envFile='.env'; $lines=Get-Content $envFile; $ok=$false; foreach($l in $lines){ if($l -match '^TOKEN_ENCRYPTION_KEY=.([A-Za-z0-9+/=]+).$'){ try{ $b=[Convert]::FromBase64String($Matches[1]); if($b.Length -eq 32){$ok=$true} }catch{} } }; if(-not $ok){ $bytes=New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $key=[Convert]::ToBase64String($bytes); $lines=$lines -replace '^TOKEN_ENCRYPTION_KEY=.*', ('TOKEN_ENCRYPTION_KEY='+[char]34+$key+[char]34); Set-Content -Path $envFile -Value $lines -Encoding UTF8; Write-Host 'TOKEN_ENCRYPTION_KEY dibuat otomatis dan disimpan di .env' }"
+
 echo.
 echo Menjalankan aplikasi ^(app + worker + PostgreSQL + Redis^)...
 echo Proses pertama kali bisa beberapa menit karena build dan unduh image.
